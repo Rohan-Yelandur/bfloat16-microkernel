@@ -1,26 +1,28 @@
 #include "include.h"
 
-float bf16_to_f32( __bfloat16 val )
+float bf16_to_f32(__bfloat16 val)
 {
-    uint32_t bits = ( (uint32_t)( *(uint16_t *)&val ) ) << 16;
+    uint32_t bits = ((uint32_t)(*(uint16_t *)&val)) << 16;
     return *(float *)&bits;
 }
 
-__bfloat16 f32_to_bf16( float val )
+__bfloat16 f32_to_bf16(float val)
 {
     uint32_t bits;
-    memcpy( &bits, &val, sizeof( bits ) );
+    memcpy(&bits, &val, sizeof(bits));
 
-    if ( ( bits & 0x7fffffff ) > 0x7f800000 )
+    // Edge case: if val is NaN, return a quiet NaN
+    if ((bits & 0x7fffffff) > 0x7f800000)
     {
         uint16_t conv = 0x7fff;
-        return *( __bfloat16 *)&conv;
+        return *(__bfloat16 *)&conv;
     }
 
-    bits += ( ( bits >> 16 ) & 1 ) + 0x7fff;
+    // Round to nearest-even before truncating the lower 16 bits
+    bits += ((bits >> 16) & 1) + 0x7fff;
 
-    uint16_t conv = (uint16_t)( bits >> 16 );
-    return *( __bfloat16 *)&conv;
+    uint16_t conv = (uint16_t)(bits >> 16);
+    return *(__bfloat16 *)&conv;
 }
 
 void rand_bf16( int m, int n, __bfloat16 *M, int rs, int cs )
@@ -30,27 +32,6 @@ void rand_bf16( int m, int n, __bfloat16 *M, int rs, int cs )
         for ( int i = 0; i < m; i++ )
         {
             M[i * rs + j * cs] = f32_to_bf16( (float)rand() / RAND_MAX );
-        }
-    }
-}
-
-void ref_gemm( int m, int n, int k,
-               __bfloat16 *A, int rsA, int csA,
-               __bfloat16 *B, int rsB, int csB,
-               __bfloat16 *C, int rsC, int csC )
-{
-    for ( int j = 0; j < n; j++ )
-    {
-        for ( int i = 0; i < m; i++ )
-        {
-            float sum = bf16_to_f32( C[i * rsC + j * csC] );
-            for ( int p = 0; p < k; p++ )
-            {
-                float a_val = bf16_to_f32( A[i * rsA + p * csA] );
-                float b_val = bf16_to_f32( B[p * rsB + j * csB] );
-                sum += a_val * b_val;
-            }
-            C[i * rsC + j * csC] = f32_to_bf16( sum );
         }
     }
 }
@@ -93,6 +74,12 @@ int get_args( int argc, char **argv, int *nrepeats, int *first,
     if ( argc == 1 )
     {
         printf( "%% Using default values\n" );
+    }
+    else if ( argc > 5 )
+    {
+        fprintf( stderr,
+                 "Usage: ./test.x [nrepeats] [smallest_matrix_size] [largest_matrix_size] [increment]\n" );
+        return 1;
     }
 
     if ( argc >= 2 )
@@ -150,6 +137,29 @@ int get_args( int argc, char **argv, int *nrepeats, int *first,
             return 1;
         }
         *inc = (int)arg;
+    }
+
+    if ( *nrepeats <= 0 )
+    {
+        fprintf( stderr, "nrepeats must be > 0\n" );
+        return 1;
+    }
+    if ( *first <= 0 || *last <= 0 )
+    {
+        fprintf( stderr, "matrix sizes must be > 0\n" );
+        return 1;
+    }
+    if ( *inc <= 0 )
+    {
+        fprintf( stderr, "increment must be > 0\n" );
+        return 1;
+    }
+    if ( *first > *last )
+    {
+        fprintf( stderr,
+                 "smallest matrix size (%d) must be <= largest matrix size (%d)\n",
+                 *first, *last );
+        return 1;
     }
 
     printf( "%% nrepeats = %d\n", *nrepeats );

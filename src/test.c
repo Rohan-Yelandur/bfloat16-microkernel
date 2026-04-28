@@ -13,6 +13,7 @@ int main( int argc, char *argv[] )
 int test_gemm( int nrepeats, int first, int last, int inc )
 {
     int size, irep;
+    unsigned long npts;
     int m, n, k;
     int csA, csB, csC;
     int rsA, rsB, rsC;
@@ -37,9 +38,11 @@ int test_gemm( int nrepeats, int first, int last, int inc )
     printf( "%% --------- BF16 vs FP32 GEMM ---------\n" );
     printf( "%% columns: [ m k n bf16_ref bf16_opt fp32_blis fp32_opt bf16_diff fp32_diff bf16_vs_fp32_blis_diff ratio_bf16_over_fp32 ]\n" );
 
+        npts = (unsigned long)( ( last - first ) / inc + 1 );
+
     printf( "data_gemm" );
     printf( "(%4lu, 1:11) = [ %5lu %5lu %5lu %8.2f %8.2f %8.2f %8.2f %15.4e %15.4e %15.4e %8.4f ];\n",
-            (unsigned long)( last - first ) / inc + 1,
+            npts,
             (unsigned long)0,
             (unsigned long)0,
             (unsigned long)0,
@@ -137,10 +140,10 @@ int test_gemm( int nrepeats, int first, int last, int inc )
 
             t_start = bli_clock();
 
-            ref_gemm( m, n, k,
-                      A_bf16, rsA, csA,
-                      B_bf16, rsB, csB,
-                      Cref_bf16, rsC, csC );
+            gemm_naive( m, n, k,
+                        A_bf16, rsA, csA,
+                        B_bf16, rsB, csB,
+                        Cref_bf16, rsC, csC );
 
             t_ref_bf16 = bli_clock_min_diff( t_ref_bf16, t_start );
         }

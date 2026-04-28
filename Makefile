@@ -13,7 +13,7 @@ CFLAGS     := -O3 -I$(BLIS_INC) -I$(INC) -m64 -mavx2 -mfma -fopenmp \
 CDEBUG     := -g
 LDFLAGS    := -lm -lpthread
 
-SRC = src/test.c src/gemm_bf16.c src/gemm_fp32.c src/util.c
+SRC = src/test.c src/gemm_bf16.c src/gemm_naive.c src/gemm_fp32.c src/util.c
 OBJS = $(SRC:.c=.o)
 
 all: $(OBJS)
