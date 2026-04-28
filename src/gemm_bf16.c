@@ -1,41 +1,17 @@
 #include "include.h"
 
-// Local scalar bf16<->fp32 conversions for the Ctmp packing loops.
-// Keeping these in this translation unit avoids function call overhead in the
-// O(m*nc) convert-in / convert-out phases without touching shared headers.
-static inline float bf16_to_f32_local(__bfloat16 val)
+static inline __m256 vectorized_bf16_to_fp32(__m128i bf16_bits)
 {
-    uint32_t bits = ((uint32_t)(*(uint16_t *)&val)) << 16;
-    return *(float *)&bits;
-}
-
-static inline __bfloat16 f32_to_bf16_local(float val)
-{
-    uint32_t bits;
-    memcpy(&bits, &val, sizeof(bits));
-
-    if ((bits & 0x7fffffff) > 0x7f800000) // NaN
-    {
-        uint16_t res = 0x7fff;
-        return *(__bfloat16 *)&res;
-    }
-
-    bits += ((bits >> 16) & 1) + 0x7fff; // round-to-nearest-even
-    uint16_t res = (uint16_t)(bits >> 16);
-    return *(__bfloat16 *)&res;
+    __m256i fp32_bits = _mm256_cvtepu16_epi32(bf16_bits);
+    fp32_bits = _mm256_slli_epi32(fp32_bits, 16);
+    return _mm256_castsi256_ps(fp32_bits);
 }
 
 void microkernel_bf16(int k, __bfloat16 *A, __bfloat16 *B, float *C, int rsC, int csC)
 {
-    // Computes a MRxNR (16x4) tile: C[0:MR,0:NR] += A[0:MR,0:k] * B[0:k,0:NR].
-    // Assumes A and B are in packed micro-panels:
-    // - A is laid out as k contiguous blocks of MR bf16s (row-major within the micro-panel)
-    // - B is laid out as k contiguous blocks of NR bf16s
-    // C is fp32 and column-strided by csC (with rsC ignored in the fast path).
     __m256 gamma0[NR], gamma1[NR];
     for (int j = 0; j < NR; j++)
     {
-        // Accumulators for column j: rows 0..7 in gamma0, rows 8..15 in gamma1.
         gamma0[j] = _mm256_loadu_ps(&C[j * csC + 0]);
         gamma1[j] = _mm256_loadu_ps(&C[j * csC + 8]);
     }
@@ -43,27 +19,24 @@ void microkernel_bf16(int k, __bfloat16 *A, __bfloat16 *B, float *C, int rsC, in
     int p = 0;
     while (p + 1 < k)
     {
-        // Unroll the k loop by 2 for better throughput.
+        // Unroll the p loop by 2
         __m128i a00 = _mm_loadu_si128((__m128i *)&A[(p + 0) * MR + 0]);
         __m128i a01 = _mm_loadu_si128((__m128i *)&A[(p + 0) * MR + 8]);
-        // bf16->fp32: widen u16->u32, then shift left by 16 to form fp32 bit patterns.
-        __m256 alpha0_0 = _mm256_castsi256_ps(_mm256_slli_epi32(_mm256_cvtepu16_epi32(a00), 16));
-        __m256 alpha1_0 = _mm256_castsi256_ps(_mm256_slli_epi32(_mm256_cvtepu16_epi32(a01), 16));
+        __m256 alpha0_0 = vectorized_bf16_to_fp32(a00);
+        __m256 alpha1_0 = vectorized_bf16_to_fp32(a01);
 
         __m128i a10 = _mm_loadu_si128((__m128i *)&A[(p + 1) * MR + 0]);
         __m128i a11 = _mm_loadu_si128((__m128i *)&A[(p + 1) * MR + 8]);
-        __m256 alpha0_1 = _mm256_castsi256_ps(_mm256_slli_epi32(_mm256_cvtepu16_epi32(a10), 16));
-        __m256 alpha1_1 = _mm256_castsi256_ps(_mm256_slli_epi32(_mm256_cvtepu16_epi32(a11), 16));
+        __m256 alpha0_1 = vectorized_bf16_to_fp32(a10);
+        __m256 alpha1_1 = vectorized_bf16_to_fp32(a11);
 
         for (int j = 0; j < NR; j++)
         {
-            // Load 1 bf16 from each B column and broadcast to all lanes.
             uint32_t bj0 = ((uint32_t)(*(uint16_t *)&B[(p + 0) * NR + j])) << 16;
             uint32_t bj1 = ((uint32_t)(*(uint16_t *)&B[(p + 1) * NR + j])) << 16;
             __m256 b0 = _mm256_broadcast_ss((float *)&bj0);
             __m256 b1 = _mm256_broadcast_ss((float *)&bj1);
 
-            // FMA update: Ccol_j += Arowblock * Bscalar for each unrolled k step.
             gamma0[j] = _mm256_fmadd_ps(alpha0_0, b0, gamma0[j]);
             gamma1[j] = _mm256_fmadd_ps(alpha1_0, b0, gamma1[j]);
             gamma0[j] = _mm256_fmadd_ps(alpha0_1, b1, gamma0[j]);
@@ -72,13 +45,13 @@ void microkernel_bf16(int k, __bfloat16 *A, __bfloat16 *B, float *C, int rsC, in
         p += 2;
     }
 
-    // if k is odd
+    // if p is odd
     while (p < k)
     {
         __m128i a0 = _mm_loadu_si128((__m128i *)&A[p * MR + 0]);
         __m128i a1 = _mm_loadu_si128((__m128i *)&A[p * MR + 8]);
-        __m256 alpha0 = _mm256_castsi256_ps(_mm256_slli_epi32(_mm256_cvtepu16_epi32(a0), 16));
-        __m256 alpha1 = _mm256_castsi256_ps(_mm256_slli_epi32(_mm256_cvtepu16_epi32(a1), 16));
+        __m256 alpha0 = vectorized_bf16_to_fp32(a0);
+        __m256 alpha1 = vectorized_bf16_to_fp32(a1);
 
         for (int j = 0; j < NR; j++)
         {
@@ -92,7 +65,6 @@ void microkernel_bf16(int k, __bfloat16 *A, __bfloat16 *B, float *C, int rsC, in
 
     for (int j = 0; j < NR; j++)
     {
-        // Store the accumulated fp32 tile back to C.
         _mm256_storeu_ps(&C[j * csC + 0], gamma0[j]);
         _mm256_storeu_ps(&C[j * csC + 8], gamma1[j]);
     }
@@ -106,17 +78,8 @@ void gemm_bf16(int m, int n, int k,
     int MC_pad = ((MC + MR - 1) / MR) * MR;
     int NC_pad = ((NC + NR - 1) / NR) * NR;
 
-    __bfloat16 *Apacked = NULL;
-    __bfloat16 *Bpacked = NULL;
-    int errA = posix_memalign((void **)&Apacked, 32, (size_t)MC_pad * KC * sizeof(__bfloat16));
-    int errB = posix_memalign((void **)&Bpacked, 32, (size_t)KC * NC_pad * sizeof(__bfloat16));
-    if (errA != 0 || errB != 0)
-    {
-        if (errA == 0) free(Apacked);
-        if (errB == 0) free(Bpacked);
-        fprintf(stderr, "gemm_bf16: packing buffer allocation failed\n");
-        return;
-    }
+    __bfloat16 *Apacked = (__bfloat16 *)malloc(MC_pad * KC * sizeof(__bfloat16));
+    __bfloat16 *Bpacked = (__bfloat16 *)malloc(KC * NC_pad * sizeof(__bfloat16));
 
     for (int jc = 0; jc < n; jc += NC)
     {
@@ -126,7 +89,7 @@ void gemm_bf16(int m, int n, int k,
         {
             for (int i = 0; i < m; i++)
             {
-                Ctmp[i + j * m] = bf16_to_f32_local(C[i * rsC + (jc + j) * csC]);
+                Ctmp[i + j * m] = bf16_to_f32(C[i * rsC + (jc + j) * csC]);
             }
         }
 
@@ -231,7 +194,7 @@ void gemm_bf16(int m, int n, int k,
         {
             for (int i = 0; i < m; i++)
             {
-                C[i * rsC + (jc + j) * csC] = f32_to_bf16_local(Ctmp[i + j * m]);
+                C[i * rsC + (jc + j) * csC] = f32_to_bf16(Ctmp[i + j * m]);
             }
         }
 

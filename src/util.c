@@ -30,15 +30,6 @@ int get_args( int argc, char **argv, int *test_num, int *nrepeats, int *first,
     return 0;
 }
 
-/** Vector version, converts 8 bfloat16 values to float32 at once using SIMD */
-__m256 vbf16_to_f32( __m128i bf16_bits )
-{
-    __m256i fp32_bits = _mm256_cvtepu16_epi32( bf16_bits );
-    fp32_bits = _mm256_slli_epi32( fp32_bits, 16 );
-    return _mm256_castsi256_ps( fp32_bits );
-}
-
-/** Scalar version, converts a single bfloat16 value to float32 */
 float bf16_to_f32(__bfloat16 val)
 {
     uint32_t bits = ((uint32_t)(*(uint16_t *)&val)) << 16;

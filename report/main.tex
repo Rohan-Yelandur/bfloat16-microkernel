@@ -6,6 +6,7 @@
 \usepackage{authblk}
 \usepackage{graphicx}
 \usepackage{float}
+\usepackage{wrapfig}
 
 \setlength\parindent{0pt}
 \setlength{\parskip}{8pt}
@@ -25,27 +26,62 @@
 
 \section{Abstract}
 
-Advances in AI has have necessitated high-throughput matrix operations. This project designs and implements a microkernel for BF16 matrix multiplication. We leverage SIMD intrinsics, cache-aware packing, mutli-threaded execution, and other techniques for maximizing hardware utilization. We provide an analysis of correctness and performance against existing implementations of BLIS datatypes. We achieved...
+Advances in AI have necessitated high-throughput matrix operations. This project designs and implements a microkernel for BF16 matrix multiplication. We leverage SIMD intrinsics, cache-aware packing, mutli-threaded execution, and other techniques for maximizing hardware utilization. We provide an analysis of correctness and performance against various benchmarks such as naive GEMM functions and existing BLIS implementions. Our microkernel performs accurate calculations within exceptable error margins, and ...
 
 Our GitHub Repository: https://github.com/Rohan-Yelandur/cs333p-final-project
 
 
 \section{Background and Relevance}
 
-Traditionally, most high performance computing tasks relied on the single-precision floating-point  (FP32) or double-precision floating-point  (FP64) data types. Modern machine learning workloads, specifically in deep neural networks, involve large matrix multiplications where reducing memory bandwidth and increasing throughput are critical for performance. The Brain Float Point (BF16) datatype was invented by Google's AI division to be used on their cloud tensor processing units \cite{kanwar2019bfloat16}. The issue with the standard half-precision floating-point (FP16) datatype is that its reduced number of exponent bits limits the range of values it can represent, which is an issue for machine learning tasks. BF16 fixes this problem using 8 bits for the exponent, the same as FP32, and only 7 bits for the mantissa. This approach maintains the range of FP32 at the cost of precision, as shown in Figure 1.
+Modern machine learning workloads, specifically in deep neural networks, involve large matrix multiplications where reducing memory bandwidth and increasing throughput are critical for performance. The Brain Float Point (BF16) datatype was invented by Google's AI division to be used on their cloud tensor processing units \cite{kanwar2019bfloat16}. The issue with the standard half-precision floating-point (FP16) datatype is that its reduced number of exponent bits limits the range of values it can represent. BF16 fixes this problem using 8 bits for the exponent, the same as single-precision floating-point (FP32), and only 7 bits for the mantissa, as shown in Figure 1.
 
-\begin{figure}[H] % [H] forces it to stay exactly here
+\begin{wrapfigure}{l}{0.52\textwidth}
     \centering
-    \includegraphics[width=0.5\linewidth]{bits_diagram.png}
-    \caption{Bit layout comparison}
+    \includegraphics[width=0.55\textwidth]{bits_diagram.png}
+    \caption{Bit layout comparison \cite{kanwar2019bfloat16}}
     \label{fig:bits_comparison}
-\end{figure}
+\end{wrapfigure}
 
-High performance general matrix multiplication (GEMM) is essential to machine learning and many other areas of scientific computing. Modern implementations utilize layered blocking algorithms to maximize cache reuse, an approach that was formalized in Anatomy of high-performance matrix multiplication \cite{Goto2008AnatomyOH}. The core of this is the microkernel, an optimized snippet of code that performs computations on sub-blocks of matrices. The BLAS-like Library Instantiation Software (BLIS) is a popular framework for implementing such high performance algorithms \cite{Zee2015BLISAF}. The BLIS design organizes BLAS operations around microkernels, allowing for the optimization of a small number of architecture-specific components while keeping the overall code structure reusable.
+High performance general matrix multiplication (GEMM) is essential to machine learning and many other areas of scientific computing. Modern implementations utilize blocking algorithms to maximize cache reuse, an approach that was formalized in Anatomy of high-performance matrix multiplication \cite{Goto2008AnatomyOH}. The core of this is the microkernel, an optimized snippet of code that performs computations on sub-blocks of matrices. The BLAS-like Library Instantiation Software (BLIS) is a popular framework for implementing such high performance algorithms \cite{Zee2015BLISAF}. The BLIS design organizes BLAS operations around microkernels, allowing for the optimization of a small number of architecture-specific components while keeping the overall code structure reusable.
 
 \section{Implementation}
 
-For the overall GEMM algorithm we implemented Goto's 5-loop algorithm for blocking. This algorithm optimizes block sizes to efficiently use th l3, l2, and l1 caches as shown in Figure 2.
+\subsection{GEMM Wrapper}
+
+For the overall GEMM algorithm we implemented Goto's 5-loop algorithm for blocking. This algorithm optimizes block sizes to efficiently use the l3, l2, and l1 caches as shown in Figure 2.
+
+The main blocking parameters in our implementation are $MC = 224$, $KC = 192$, and $NC = 2304$. These values were chosen using a mix of cache-size reasoning and empirical tuning. The cache math gives a reasonable range of values to try, and then we used a tuning script to test many combinations and picked the set that gave the best performance across different matrix sizes.
+
+Our machine has about 39 KiB of L1 data cache per core, about 2.5 MiB of L2 cache per L2 instance, and a 24 MiB shared L3 cache. Since BF16 values take 2 bytes, our packed $A$ block has size
+\[
+MC \times KC \times 2
+= 224 \times 192 \times 2
+= 86016 \text{ bytes}
+\approx 84 \text{ KiB}.
+\]
+This is too large for L1, but fits easily in L2. The packed $B$ panel has size
+\[
+KC \times NC \times 2
+= 192 \times 2304 \times 2
+= 884736 \text{ bytes}
+\approx 864 \text{ KiB},
+\]
+which also fits in L2 and is much smaller than the shared L3. At the microkernel level, the working set is much smaller:
+\[
+MR \times KC \times 2 + KC \times NR \times 2
+= 16 \times 192 \times 2 + 192 \times 4 \times 2
+= 7680 \text{ bytes}
+\approx 7.5 \text{ KiB}.
+\]
+This fits comfortably in L1, which is the main goal for the innermost loop.
+
+We also chose the blocking sizes so that they align well with the microkernel dimensions. In particular,
+\[
+224 = 14 \times 16
+\qquad \text{and} \qquad
+2304 = 576 \times 4,
+\]
+so $MC$ is a multiple of $MR = 16$ and $NC$ is a multiple of $NR = 4$. This reduces the number of edge tiles and lets most of the computation use the optimized fixed-size microkernel. Overall, the cache calculations were used to narrow the search space, while the final values came from benchmarking the tuned implementation.
 
 \begin{figure}[H]
     \centering
@@ -54,15 +90,110 @@ For the overall GEMM algorithm we implemented Goto's 5-loop algorithm for blocki
     \label{fig:bits_comparison}
 \end{figure}
 
+\subsection{Microkernel}
 
+The core of our BF16 implementation is the microkernel in \texttt{src/gemm\_bf16.c}. In \texttt{src/include.h}, we set $MR = 16$ and $NR = 4$, so each microkernel call computes a $16 \times 4$ tile of $C$. This shape matches AVX2 well: one 256-bit AVX register holds 8 FP32 values, so 16 rows require two registers. For 4 columns, this yields
+\[
+2 \times 4 = 8
+\]
+accumulator registers. In the code this appears as \texttt{gamma0[NR]} and \texttt{gamma1[NR]}, where \texttt{gamma0} holds rows 0--7 and \texttt{gamma1} holds rows 8--15 for each of the $NR$ columns. We considered alternative shapes (e.g., $8 \times 6$), but $16 \times 4$ provided strong reuse of each loaded $A$ vector while keeping register pressure manageable.
+
+Since AVX2 does not support native BF16 FMA instructions, the microkernel converts BF16 operands to FP32 before arithmetic and accumulates in FP32. In the current version, this conversion is written directly in \texttt{microkernel\_bf16} rather than via a separate helper: we load 8 BF16 values into a 128-bit register, zero-extend them to 8 $\times$ 32-bit integers, shift left by 16 bits, and reinterpret the result as FP32. This implements the standard ``BF16-as-upper-16-bits'' mapping efficiently and avoids any function-call overhead on the critical path. For $B$, each BF16 scalar is loaded, shifted left by 16 bits into an FP32 bit-pattern, and broadcast with \texttt{\_mm256\_broadcast\_ss}. The kernel then performs fused multiply-add updates using AVX2/FMA intrinsics such as \texttt{\_mm256\_fmadd\_ps}.
+
+We unrolled the inner $p$ (i.e., $k$) loop by a factor of 2. Each unrolled iteration converts two consecutive $p$-slices of packed $A$ (two 8-lane vectors for rows 0--7 and 8--15) and broadcasts the corresponding two BF16 values from packed $B$, then applies two FMA updates to the accumulators. We chose an unroll factor of 2 (rather than 4) to limit the number of live converted $A$ vectors and broadcasted $B$ values, keeping register pressure low. This also pairs naturally with our tuned $KC = 192$, which is divisible by 2.
+
+Finally, \texttt{microkernel\_bf16} reads and writes an FP32 tile of $C$ (not BF16). This matches the GEMM wrapper in \texttt{gemm\_bf16}: each $\texttt{jc}$ panel of $C$ is converted into a temporary FP32 buffer \texttt{Ctmp}, accumulated over all $KC$ blocks, and converted back to BF16 only once at the end. This avoids repeated BF16 rounding after partial dot products while keeping storage in BF16. To reduce overhead in the wrapper without changing the microkernel's arithmetic, we also introduced file-local \texttt{static inline} scalar BF16$\leftrightarrow$FP32 conversions used only in the large $O(m\cdot nc)$ \texttt{Ctmp} convert-in/convert-out loops, and we allocate packed $A$ and $B$ buffers with \texttt{posix\_memalign} for improved alignment during packing and microkernel access.
+
+\subsection{Type Conversions}
+On AVX2, all GEMM accumulation must happen in FP32 since there's no native BF16 FMA intrinsics, which forced us round between the two types. BF16 is just the top 16 bits of FP32, so conversion is cheap. Going from BF16 to FP32, we shift the 16 bits left by 16, pad zeros on the right, and reinterpret the result as a float. Going from FP32 to BF16, we round to the nearest representable BF16 value with ties broken toward an even last bit. Just truncating always rounds toward zero and biased the sum downward. Round-to-nearest-even is also the choice used in industry-standard deep learning frameworks by Kalamkar et al.~\cite{Kalamkar2019AStudyOB}.
+
+For accumulation, we follow the same BF16-input, FP32-accumulator pattern used by BF16 hardware and by Kalamkar et al.~\cite{Kalamkar2019AStudyOB}. Inside the microkernel, A and B get loaded as BF16 and immediately converted to FP32. All the FMAs run in FP32, and the C tile stays in FP32 throughout. Rounding to BF32 only happens at the end of each jc block, when we write the finished column panel of C back to memory. This avoids compounding errors we got from rounding C to bf16 after every pc iteration and reloading the rounded value to keep accumulating.
+
+\subsection{Edge Case Handling}
+The microkernel always operates on a fixed MR $\times$ NR panel, so we need to handle matrices whose dimensions are not clean multiples of MR, NR, or K. For full tiles we run the microkernel. This works because A and B are zero-padded to the full MR and NR width during packing, so FMAs on padded entries multiply by zero and don't cause errors. For the K dimension, the microkernel's inner loop is unrolled by 2, so a scalar loop at the end cleans up the remaining step when kc is odd. At every loop level, block sizes mc, nc, and kc are restricted to the remaining dimension so we never read past the end of a matrix.
 
 \section{Experiments}
 
-Why it's relevant to test bf16 against fp32.
+\subsection{Setup}
+
+Experiments were run on the UTCS cinnamon-toast-crunch lab machine. Intel(R) Xeon(R) W-1270 CPU. 3.40GHz clock speed. L1d cache 32K.
+L1i cache 32K. L2 cache 256K. L3 cache 16384K.
+
+It's relevant to test BF16 against FP32 because BF16 is meant to be a replacement for FP32 while maintaining the same value range for machine learning applications. We tested against a Goto's algorithm GEMM of FP32, and the BLIS implementation of FP32. This way we isolated what performance gains came from Goto's algorithm, and what came from our microkernel.
+
+\subsection{Correctness}
+
+\subsubsection{BF16 Microkernel vs BF16 Naive}
+Our "BF16 naive" is a simple 3-loop GEMM.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{rrrr}
+\hline
+m & n & k & Max Abs Diff \\
+\hline
+1   & 1   & 1   & 0.0000e+00 \\
+15  & 15  & 15  & 0.0000e+00 \\
+17  & 17  & 17  & 0.0000e+00 \\
+16  & 16  & 1   & 0.0000e+00 \\
+16  & 16  & 63  & 0.0000e+00 \\
+100 & 50  & 75  & 0.0000e+00 \\
+200 & 1   & 200 & 0.0000e+00 \\
+\hline
+\end{tabular}
+\caption{BF16 optimized microkernel vs.\ BF16 naive. Our BF16 naive implementation is a simple 3-loop GEMM. We achieve 0 diff across  tests, showcasing the numerical correctness of our BF16 microkernel.}
+\end{table}
+
+
+\begin{table}[H]
+\centering
+\begin{tabular}{rrrrr}
+\hline
+m & n & k & Max Abs Diff & Bound ($k \times 0.008$) \\
+\hline
+1    & 1    & 1    & 6.7854e-04 & 8.0000e-03 \\
+15   & 15   & 15   & 1.5591e-02 & 1.2000e-01 \\
+17   & 17   & 17   & 1.5600e-02 & 1.3600e-01 \\
+16   & 16   & 1    & 3.8605e-03 & 8.0000e-03 \\
+16   & 16   & 63   & 6.0696e-02 & 5.0400e-01 \\
+100  & 50   & 75   & 6.2481e-02 & 6.0000e-01 \\
+200  & 1    & 200  & 1.2473e-01 & 1.6000e+00 \\
+256  & 256  & 256  & 2.4999e-01 & 2.0480e+00 \\
+512  & 512  & 512  & 5.0000e-01 & 4.0960e+00 \\
+1024 & 1024 & 1024 & 1.0000e+00 & 8.1920e+00 \\
+2048 & 2048 & 2048 & 2.0000e+00 & 1.6384e+01 \\
+4096 & 4096 & 4096 & 4.0000e+00 & 3.2768e+01 \\
+\hline
+\end{tabular}
+\caption{BF16 microkernel vs.\ our FP32 GEMM. Since our BF16 microkernel accumulates in FP32 but stores results back as BF16, a small difference is unavoidable. BF16 has 7 mantissa bits, and thus a machine epsilon of around 0.008. Machine epsilon is the maximum rounding error that can be introduced by a single BF16 operation. So each of k accumulation steps can introduce a rounding error, so the worst case bound is k $\times$ 0.008. The observed diffs are always lower than this bound at every size, due to our implementation rounding once at the end, not k times.}
+\end{table}
+
+\begin{table}[H]
+\centering
+\begin{tabular}{rrrr}
+\hline
+m & n & k & Max Abs Diff \\
+\hline
+1    & 1    & 1    & 0.0000e+00 \\
+15   & 15   & 15   & 9.5367e-07 \\
+17   & 17   & 17   & 9.5367e-07 \\
+16   & 16   & 1    & 1.1921e-07 \\
+16   & 16   & 63   & 5.7220e-06 \\
+100  & 50   & 75   & 5.7220e-06 \\
+200  & 1    & 200  & 1.1444e-05 \\
+1024 & 1024 & 1024 & 6.4087e-04 \\
+\hline
+\end{tabular}
+\caption{Our FP32 GEMM vs.\ BLIS FP32. The data confirms that our FP32 implementation is a trustworthy reference.}
+\end{table}
+
+
+\subsection{Performance}
+
 
 \section{Conclusion}
 
-
+The correctness experiments show that this is a valid microkernel for BF16, which succeeds in high performance matrix multiplications. The need for conversions between BF16 and FP32 suggests that AVX2 architecture is not suited for running a BF16 microkernel. There are likely further performance gains on machine that support AVX-512\_BF16 extensions.
 
 
 \bibliographystyle{plain}

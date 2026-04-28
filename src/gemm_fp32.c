@@ -62,18 +62,8 @@ void gemm_fp32(int m, int n, int k,
     int MC_pad = ((MC + MR - 1) / MR) * MR;
     int NC_pad = ((NC + NR - 1) / NR) * NR;
 
-    float *Apacked = NULL;
-    float *Bpacked = NULL;
-    int errA = posix_memalign((void **)&Apacked, 32, (size_t)MC_pad * KC * sizeof(float));
-    int errB = posix_memalign((void **)&Bpacked, 32, (size_t)KC * NC_pad * sizeof(float));
-    if (errA != 0 || errB != 0)
-    {
-        if (errA == 0) free(Apacked);
-        if (errB == 0) free(Bpacked);
-        fprintf(stderr, "gemm_fp32: packing buffer allocation failed\n");
-        return;
-    }
-
+    float *Apacked = (float *)malloc((size_t)MC_pad * KC * sizeof(float));
+    float *Bpacked = (float *)malloc((size_t)KC * NC_pad * sizeof(float));
 
     for (int jc = 0; jc < n; jc += NC)
     {
