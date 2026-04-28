@@ -35,8 +35,6 @@ float bf16_to_f32( __bfloat16 val );
 
 __bfloat16 f32_to_bf16( float val );
 
-__m256 vbf16_to_f32( __m128i bf16_bits );
-
 void rand_bf16( int m, int n, __bfloat16 *M, int rs, int cs );
 
 double bf16_maxabsdiff( int m, int n,
