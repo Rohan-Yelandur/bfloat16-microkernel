@@ -1,11 +1,5 @@
 #include "include.h"
 
-// bf16 bits -> float lanes (<<16 trick, same as bf16_to_f32)
-static inline __m256 bf16_x8_to_f32(__m128i raw16)
-{
-    return _mm256_castsi256_ps(_mm256_slli_epi32(_mm256_cvtepu16_epi32(raw16), 16));
-}
-
 // 16x4 microkernel: bf16 A/B, fp32 C tile (matches ref_gemm — one bf16 round after full K per jc)
 static inline void microkernel_bf16_f32c(int k, __bfloat16 *A, __bfloat16 *B, float *C, int rsC, int csC)
 {

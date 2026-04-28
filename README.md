@@ -1,17 +1,23 @@
 # High Performance Bfloat16 GEMM Microkernel
 
-This project was for the Science of High Performance Computing final project.
-
-This repository implements a GEMM algorithm for the bfloat16 datatype.
+This project was for the Science of High Performance Computing final project. It implements a GEMM algorithm for the bfloat16 datatype.
 
 ## Usage
 
-Run ./test.x <# repetitions> <smallest matrix size> <largest matrix size> <increment>
+Run ./test.x (test name) (# repetitions) (smallest matrix size) (largest matrix size) (increment)
 
-Example: ./test.x 100 10 100000 50
+Example: ```./test.x 3 2 100 500 50``` 
+Tests bf16 microkernel vs Blis fp32 for sizes 100 to 500 incrementing by 50, repeating each test 2 times.
 
-- The smallest matrix size must be less than or equal to the largest matrix size.
-- Increment must be a positive integer.
+#### Tests
+
+1: bf16 microkernel vs bf16 naive
+
+2: bf16 microkernel vs Goto fp32
+
+3: bf16 microkernel vs Blis fp32
+
+4: Goto fp32 vs Blis fp32
 
 ## Collaborators
 
