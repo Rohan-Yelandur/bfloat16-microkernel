@@ -1,0 +1,71 @@
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{hyperref}
+\usepackage{authblk}
+\usepackage{graphicx}
+\usepackage{float}
+
+\setlength\parindent{0pt}
+\setlength{\parskip}{8pt}
+
+\title{High Performance Bfloat16 GEMM Microkernel}
+
+\author{Rohan Yelandur}
+\author{Arnav Balaji} 
+\author{Matthew Johnson}
+
+\affil{}
+\date{}
+
+\begin{document}
+
+\maketitle
+
+\section{Abstract}
+
+Advances in AI has have necessitated high-throughput matrix operations. This project designs and implements a microkernel for BF16 matrix multiplication. We leverage SIMD intrinsics, cache-aware packing, mutli-threaded execution, and other techniques for maximizing hardware utilization. We provide an analysis of correctness and performance against existing implementations of BLIS datatypes. We achieved...
+
+Our GitHub Repository: https://github.com/Rohan-Yelandur/cs333p-final-project
+
+
+\section{Background and Relevance}
+
+Traditionally, most high performance computing tasks relied on the single-precision floating-point  (FP32) or double-precision floating-point  (FP64) data types. Modern machine learning workloads, specifically in deep neural networks, involve large matrix multiplications where reducing memory bandwidth and increasing throughput are critical for performance. The Brain Float Point (BF16) datatype was invented by Google's AI division to be used on their cloud tensor processing units \cite{kanwar2019bfloat16}. The issue with the standard half-precision floating-point (FP16) datatype is that its reduced number of exponent bits limits the range of values it can represent, which is an issue for machine learning tasks. BF16 fixes this problem using 8 bits for the exponent, the same as FP32, and only 7 bits for the mantissa. This approach maintains the range of FP32 at the cost of precision, as shown in Figure 1.
+
+\begin{figure}[H] % [H] forces it to stay exactly here
+    \centering
+    \includegraphics[width=0.5\linewidth]{bits_diagram.png}
+    \caption{Bit layout comparison}
+    \label{fig:bits_comparison}
+\end{figure}
+
+High performance general matrix multiplication (GEMM) is essential to machine learning and many other areas of scientific computing. Modern implementations utilize layered blocking algorithms to maximize cache reuse, an approach that was formalized in Anatomy of high-performance matrix multiplication \cite{Goto2008AnatomyOH}. The core of this is the microkernel, an optimized snippet of code that performs computations on sub-blocks of matrices. The BLAS-like Library Instantiation Software (BLIS) is a popular framework for implementing such high performance algorithms \cite{Zee2015BLISAF}. The BLIS design organizes BLAS operations around microkernels, allowing for the optimization of a small number of architecture-specific components while keeping the overall code structure reusable.
+
+\section{Implementation}
+
+For the overall GEMM algorithm we implemented Goto's 5-loop algorithm for blocking. This algorithm optimizes block sizes to efficiently use th l3, l2, and l1 caches as shown in Figure 2.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.5\linewidth]{goto.png}
+    \caption{Blocking algorithm \cite{LAFF_PfHP}}
+    \label{fig:bits_comparison}
+\end{figure}
+
+
+
+\section{Experiments}
+
+Why it's relevant to test bf16 against fp32.
+
+\section{Conclusion}
+
+
+
+
+\bibliographystyle{plain}
+\bibliography{citations}
+
+\end{document}

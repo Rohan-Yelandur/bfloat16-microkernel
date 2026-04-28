@@ -13,7 +13,7 @@ void microkernel_fp32(int kc, float *A, float *B, float *C, int rsC, int csC)
     }
 
     int p = 0;
-    for (; p + 1 < kc; p += 2)
+    while (p + 1 < kc)
     {
         // Unroll p loop by 2
         __m256 alpha0_0 = _mm256_loadu_ps(&A[(p + 0) * MR + 0]);
@@ -30,10 +30,11 @@ void microkernel_fp32(int kc, float *A, float *B, float *C, int rsC, int csC)
             gamma0[j] = _mm256_fmadd_ps(alpha0_1, b1, gamma0[j]);
             gamma1[j] = _mm256_fmadd_ps(alpha1_1, b1, gamma1[j]);
         }
+        p += 2;
     }
 
     // if k is odd
-    for (; p < kc; p++)
+    while (p < kc)
     {
         __m256 alpha0 = _mm256_loadu_ps(&A[p * MR + 0]);
         __m256 alpha1 = _mm256_loadu_ps(&A[p * MR + 8]);
@@ -43,6 +44,7 @@ void microkernel_fp32(int kc, float *A, float *B, float *C, int rsC, int csC)
             gamma0[j] = _mm256_fmadd_ps(alpha0, bvec, gamma0[j]);
             gamma1[j] = _mm256_fmadd_ps(alpha1, bvec, gamma1[j]);
         }
+        p++;
     }
 
     for (int j = 0; j < NR; j++)
@@ -63,13 +65,6 @@ void gemm_fp32(int m, int n, int k,
     float *Apacked = (float *)malloc((size_t)MC_pad * KC * sizeof(float));
     float *Bpacked = (float *)malloc((size_t)KC * NC_pad * sizeof(float));
 
-    if (Apacked == NULL || Bpacked == NULL)
-    {
-        fprintf(stderr, "gemm_fp32: packing buffer allocation failed\n");
-        free(Apacked);
-        free(Bpacked);
-        return;
-    }
 
     for (int jc = 0; jc < n; jc += NC)
     {
