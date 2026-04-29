@@ -2,7 +2,6 @@
 
 void microkernel_fp32(int kc, float *A, float *B, float *C, int rsC, int csC)
 {
-    (void)rsC;
 
     // 16x4 microkernel (fma, same inner style as bf16 path)
     __m256 gamma0[NR], gamma1[NR];
