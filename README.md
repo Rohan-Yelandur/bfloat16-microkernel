@@ -1,23 +1,49 @@
 # High Performance Bfloat16 GEMM Microkernel
 
-This project was for the Science of High Performance Computing final project. It implements a GEMM microkernel for the bfloat16 datatype.
+This project implements a high-performance GEMM (General Matrix-Matrix Multiplication) microkernel for the Bfloat16 datatype using AVX2 and intrinsics. It was developed as a final project for CS 333P (Science of High Performance Computing).
+
+## Dependencies
+
+**BLIS**: To install BLIS, follow the instructions at https://github.com/flame/blis
+
+**Hardware**: An x86 CPU with support for AVX2 FMA
+
+## Compilation
+
+To compile the project run:
+
+```bash
+make
+```
+
+This will produce the `test.x` executable. To clean the build:
+
+```bash
+make clean
+```
 
 ## Usage
 
-Run ./test.x (test number) (# repetitions) (smallest matrix size) (largest matrix size) (increment)
+Run the tester using the following format:
+`./test.x (test_num) (nrepeats) (first) (last) (inc)`
 
-Example: ```./test.x 3 2 100 500 50``` 
-Tests bf16 microkernel vs Blis fp32 for sizes 100 to 500 incrementing by 50, repeating each test 2 times.
+- `test_num`: The specific test to run (1-4).
+- `nrepeats`: Number of times to repeat each size for timing.
+- `first`: Smallest matrix size.
+- `last`: Largest matrix size.
+- `inc`: Increment between sizes.
 
-#### Tests to choose between
+**Example**:
+```bash
+./test.x 3 2 100 500 50
+```
+This tests the optimized bf16 microkernel vs. BLIS fp32 for sizes 100 to 500, incrementing by 50, repeating each test twice.
 
-1: bf16 microkernel vs bf16 naive
-
-2: bf16 microkernel vs Goto fp32
-
-3: bf16 microkernel vs Blis fp32
-
-4: Goto fp32 vs Blis fp32
+#### Test Cases
+1. **bf16 microkernel vs. bf16 naive**: Verifies correctness and shows optimization speedup.
+2. **bf16 microkernel vs. Goto fp32**: Compares our bf16 implementation with a standard Goto's algorithm fp32 implementation.
+3. **bf16 microkernel vs. BLIS fp32**: Compares our implementation with the BLIS library.
+4. **Goto fp32 vs. BLIS fp32**: Compares the two fp32 implementations.
 
 ## Collaborators
 
