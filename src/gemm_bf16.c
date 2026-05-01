@@ -80,11 +80,11 @@ void gemm_bf16(int m, int n, int k,
 
     __bfloat16 *Apacked = (__bfloat16 *)malloc(MC_pad * KC * sizeof(__bfloat16));
     __bfloat16 *Bpacked = (__bfloat16 *)malloc(KC * NC_pad * sizeof(__bfloat16));
+    float *Ctmp = (float *)malloc(m * NC * sizeof(float));
 
     for (int jc = 0; jc < n; jc += NC)
     {
         int nc = (n - jc < NC ? n - jc : NC);
-        float *Ctmp = (float *)malloc(m * nc * sizeof(float));
         for (int j = 0; j < nc; j++)
         {
             for (int i = 0; i < m; i++)
@@ -139,6 +139,7 @@ void gemm_bf16(int m, int n, int k,
                     }
                 }
 
+                #pragma omp parallel for
                 for (int jr = 0; jr < nc; jr += NR)
                 {
                     int nr = (nc - jr < NR ? nc - jr : NR);
@@ -198,9 +199,9 @@ void gemm_bf16(int m, int n, int k,
             }
         }
 
-        free(Ctmp);
     }
 
+    free(Ctmp);
     free(Apacked);
     free(Bpacked);
 }
