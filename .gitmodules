@@ -1,0 +1,3 @@
+[submodule "src/blis-bf16"]
+	path = src/blis-bf16
+	url = https://github.com/arnavbalaji/blis-bf16.git
