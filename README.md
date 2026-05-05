@@ -10,6 +10,11 @@ This project implements a high-performance GEMM (General Matrix-Matrix Multiplic
 
 ## Compilation
 
+Make sure to fetch the BLIS sandbox submodule:
+```bash
+git submodule update --init --recursive
+```
+
 To compile the project run:
 
 ```bash
