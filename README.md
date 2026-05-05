@@ -45,6 +45,15 @@ This tests the optimized bf16 microkernel vs. BLIS fp32 for sizes 100 to 500, in
 3. **bf16 microkernel vs. BLIS fp32**: Compares our implementation with the BLIS library.
 4. **Goto fp32 vs. BLIS fp32**: Compares the two fp32 implementations.
 
+
+# Blis Sandbox
+We have provided a sandbox of our bf16 implementation to be used in the blis repository. The code is in the src/blis-bf16 directory. To run this do the following:
+
+1. Clone the flame/blis repo https://github.com/flame/blis
+2. Move the "src/blis-bf16" directory to the blis "sandbox" directory
+3. Rename it to just "blis" so the path should be "path_to_blis/sandbox/blis"
+4. Follow the instructions in the directory's readme to run
+
 ## Collaborators
 
 - Rohan Yelandur
