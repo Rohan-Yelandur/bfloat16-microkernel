@@ -1,6 +1,19 @@
 # High Performance Bfloat16 GEMM Microkernel
 
-This project implements a high-performance GEMM (General Matrix-Matrix Multiplication) microkernel for the Bfloat16 datatype using AVX2 and intrinsics. It was developed as a final project for CS 333P (Science of High Performance Computing).
+A high-performance GEMM (General Matrix-to-Matrix Multiplication) microkernel for the Bfloat16 datatype. We implement hand-written AVX2 intrinsics, cache-aware blocking, loop unrolling, and parallelism.
+
+We achieve a **110x** speedup over a naive baseline and a peak **229 GFLOPS** in multithreaded performance, while maintaining **100%** correctness.
+
+<p align="center">
+  <img src="report/roofline.png" width="700" alt="Roofline plot of the BF16 microkernel from 1 to 16 threads">
+</p>
+
+*Roofline model on an Intel Xeon W-1270 (8 cores, 3.4 GHz). Every measured point sits in the compute-bound region.*
+
+📄 Read the full paper here: [CS_333P_Final_Project.pdf](report/CS_333P_Final_Project.pdf)
+
+
+Developed at The University of Texas at Austin for the course Science of High Performance Computing.
 
 ## Dependencies
 
@@ -56,6 +69,6 @@ We have provided a sandbox of our bf16 implementation to be used in the blis rep
 
 ## Collaborators
 
-- Rohan Yelandur
-- Arnav Balaji
-- Matthew Johnson
+- [Rohan Yelandur](https://www.linkedin.com/in/rohan-yelandur/)
+- [Arnav Balaji](https://www.linkedin.com/in/arnavbalaji/)
+- [Matthew Johnson](https://www.linkedin.com/in/mj315/)
